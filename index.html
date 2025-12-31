@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>実家帰省アプリ</title>
+
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="実家帰省">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🏠</text></svg>">
+  <meta name="theme-color" content="#667eea">
+
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body{
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+      min-height:100vh; padding:20px;
+    }
+    .container{ max-width:600px; margin:0 auto; }
+
+    .card{
+      background:white; border-radius:15px; padding:20px; margin-bottom:20px;
+      box-shadow:0 10px 30px rgba(0,0,0,0.2);
+    }
+
+    h1{ color:#667eea; font-size:24px; margin-bottom:10px; }
+    .route-info{ color:#666; font-size:14px; line-height:1.6; }
+
+    .day-type{
+      display:inline-block; background:#4caf50; color:white; padding:4px 12px;
+      border-radius:12px; font-size:13px; margin-top:8px;
+    }
+    .day-type.weekend{ background:#ff9800; }
+
+    .current-time{ font-size:32px; color:#667eea; font-weight:bold; text-align:center; margin-bottom:15px; }
+
+    .date-selector{
+      margin-top:12px; display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap;
+    }
+    .date-selector label{ font-size:14px; color:#666; font-weight:bold; }
+    .date-selector input[type="date"], .date-selector select{
+      padding:8px 10px; border-radius:8px; border:2px solid #667eea; font-size:14px;
+      width:auto;
+    }
+    .date-selector button{
+      padding:8px 16px; border-radius:8px; border:0; background:#667eea; color:white;
+      font-weight:bold; cursor:pointer; transition:background 0.2s;
+    }
+    .date-selector button:hover{ background:#5568d3; }
+
+    .section-title{
+      font-size:18px; margin-bottom:15px; display:flex; align-items:center; gap:8px;
+    }
+    .section-title.train{ color:#667eea; }
+    .section-title.bus{ color:#4caf50; }
+
+    .timetable-grid{
+      display:grid; grid-template-columns:repeat(auto-fill,minmax(85px,1fr));
+      gap:8px; margin-bottom:14px;
+    }
+
+    .divider{ border-top:2px dashed #e0e0e0; margin:20px 0; }
+
+    .time-item{
+      padding:10px 8px; border-radius:8px; text-align:center; font-weight:bold;
+      cursor:pointer; transition:all 0.2s; font-size:14px;
+      position:relative;
+    }
+
+    .train-time-item{ background:#e8eaff; border:2px solid #667eea; color:#667eea; }
+    .train-time-item:hover{
+      background:#667eea; color:white; transform:translateY(-2px);
+      box-shadow:0 4px 8px rgba(0,0,0,0.2);
+    }
+    .train-time-item.selected{ background:#667eea; color:white; box-shadow:0 4px 8px rgba(0,0,0,0.3); }
+
+    .train-time-item.express{ border-color:#e91e63; color:#e91e63; background:#fce4ec; }
+    .train-time-item.express:hover, .train-time-item.express.selected{ background:#e91e63; color:white; }
+
+    .train-time-item.liner{ border-color:#9c27b0; color:#9c27b0; background:#f3e5f5; }
+    .train-time-item.liner:hover, .train-time-item.liner.selected{ background:#9c27b0; color:white; }
+
+    .bus-time-item{ background:#e8f5e9; border:2px solid #4caf50; color:#2e7d32; }
+    .bus-time-item:hover{
+      background:#4caf50; color:white; transform:translateY(-2px);
+      box-shadow:0 4px 8px rgba(0,0,0,0.2);
+    }
+    .bus-time-item.selected{ background:#4caf50; color:white; box-shadow:0 4px 8px rgba(0,0,0,0.3); }
+
+    .time-item.past{
+      background:#f5f5f5; border-color:#e0e0e0; color:#9e9e9e; cursor:not-allowed;
+    }
+    .time-item.past:hover{ transform:none; box-shadow:none; background:#f5f5f5; color:#9e9e9e; }
+
+    /* 無効枠（事故防止） */
+    .time-item.disabled{
+      background:#f5f5f5 !important;
+      border-color:#e0e0e0 !important;
+      color:#b0b0b0 !important;
+      cursor:not-allowed !important;
+      transform:none !important;
+      box-shadow:none !important;
+      outline:none !important;
+      opacity:0.85;
+    }
+
+    /* 次の便ハイライト */
+    .time-item.next{
+      outline: 3px solid rgba(255,152,0,.75);
+      box-shadow: 0 6px 14px rgba(255,152,0,.25);
+    }
+    .time-item.next::after{
+      content:"次";
+      position:absolute;
+      top:-10px; right:-10px;
+      background:#ff9800;
+      color:white;
+      font-size:11px;
+      padding:4px 8px;
+      border-radius:999px;
+      border:2px solid white;
+    }
+
+    .train-type-badge{ font-size:10px; display:block; margin-top:2px; }
+
+    .results h2{ color:#667eea; font-size:18px; margin-bottom:15px; }
+    .result-item{
+      background:#f8f9ff; border-left:4px solid #667eea; padding:15px; margin-bottom:12px;
+      border-radius:8px;
+    }
+    .result-header{ display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+    .result-time{ font-size:16px; font-weight:bold; color:#667eea; }
+
+    .badge{ display:inline-block; padding:4px 10px; border-radius:5px; font-size:12px; font-weight:bold; }
+    .badge-express{ background:#e91e63; color:white; }
+    .badge-liner{ background:#9c27b0; color:white; }
+
+    .shopping-time{ background:#fff3e0; border-left:3px solid #ff9800; padding:10px; margin:10px 0; border-radius:5px; }
+    .shopping-time.plenty{ background:#e8f5e9; border-left-color:#4caf50; }
+    .shopping-time.moderate{ background:#fff3e0; border-left-color:#ff9800; }
+    .shopping-time.tight{ background:#ffebee; border-left-color:#f44336; }
+    .shopping-label{ font-weight:bold; font-size:14px; margin-bottom:5px; }
+    .timeline{ font-size:13px; color:#666; line-height:1.8; }
+    .total-time{
+      background:#f3e5f5; padding:8px; margin-top:8px; border-radius:5px;
+      font-size:13px; font-weight:bold; color:#7b1fa2; text-align:center;
+    }
+    .note{
+      background:#fff3cd; border-left:4px solid #ffc107; padding:12px; margin-top:15px;
+      border-radius:5px; font-size:13px; color:#856404; line-height:1.5;
+    }
+    .info-box{
+      background:#e3f2fd; border-left:4px solid #2196f3; padding:12px; margin-bottom:15px;
+      border-radius:5px; font-size:13px; color:#1565c0; line-height:1.5;
+    }
+    .empty-state{ text-align:center; padding:40px 20px; color:#999; }
+    .empty-state-icon{ font-size:48px; margin-bottom:15px; }
+    .mini-muted{ font-size:12px; color:#777; margin-top:-8px; margin-bottom:12px; text-align:center; }
+
+    .link-title{
+      font-size:14px; color:#666; margin-bottom:10px; font-weight:bold;
+    }
+    .btn-col{ display:flex; flex-direction:column; gap:10px; }
+    .btn{
+      display:block; text-align:center; padding:12px 10px; border-radius:12px;
+      text-decoration:none; font-weight:bold; font-size:14px;
+      border:2px solid #667eea; color:#667eea; background:#f8f9ff; transition:all .2s;
+    }
+    .btn:hover{ background:#667eea; color:white; transform:translateY(-1px); }
+    .btn.bus{ border-color:#4caf50; color:#2e7d32; background:#e8f5e9; }
+    .btn.bus:hover{ background:#4caf50; color:white; }
+    .btn.train{ border-color:#667eea; color:#667eea; background:#e8eaff; }
+    .btn.train:hover{ background:#667eea; color:white; }
+    .btn.warn{ border-color:#ff9800; color:#bf6b00; background:#fff3e0; }
+    .btn.warn:hover{ background:#ff9800; color:white; }
+
+    .footer-note{ margin-top:10px; font-size:12px; color:#777; line-height:1.5; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>🏠 実家帰省アプリ</h1>
+      <div class="route-info">
+        📍 高田馬場駅 → 西武立川駅北口 → 西砂5丁目<br/>
+        🚌 電車かバスの時刻をタップして計画を立てよう（電車は拝島行き・乗換なし）
+      </div>
+      <span class="day-type" id="dayType"></span>
+    </div>
+
+    <div class="card">
+      <div class="current-time" id="currentTime"></div>
+      <div class="date-selector">
+        <label>日付:</label>
+        <input id="targetDate" type="date">
+        <button id="todayBtn">今日</button>
+
+        <label>ダイヤ:</label>
+        <select id="dayMode">
+          <option value="auto" selected>自動</option>
+          <option value="weekday">平日</option>
+          <option value="saturday">土曜</option>
+          <option value="holiday">休日(日祝)</option>
+        </select>
+
+        <label>余裕:</label>
+        <select id="bufferMin">
+          <option value="0">0分</option>
+          <option value="3" selected>3分</option>
+          <option value="5">5分</option>
+          <option value="7">7分</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="section-title bus">🚌 くるりんバス時刻表（西武立川駅北口発）</h2>
+      <div class="mini-muted">※ 事故防止：選択中ダイヤで無効な枠はタップ不可</div>
+
+      <h3 style="color:#4caf50; font-size:16px; margin-bottom:10px;">📅 平日ダイヤ</h3>
+      <div class="timetable-grid" id="weekdayBuses"></div>
+
+      <div class="divider"></div>
+
+      <h3 style="color:#ff9800; font-size:16px; margin-bottom:10px;">📅 土日祝ダイヤ</h3>
+      <div class="timetable-grid" id="weekendBuses"></div>
+    </div>
+
+    <div class="card">
+      <h2 class="section-title train">🚃 電車の時刻表（高田馬場発）</h2>
+      <div class="mini-muted">※ 急行／拝島ライナー（拝島行き）だけ（9〜23時）／ 次の便は「今日」だけ表示</div>
+      <div class="timetable-grid" id="trainTimes"></div>
+      <div class="note">💡 拝島ライナーは座席指定券（500円）が必要です</div>
+    </div>
+
+    <div class="card results" id="results">
+      <div class="empty-state">
+        <div class="empty-state-icon">👆</div>
+        <p>電車またはバスの時刻をタップしてください</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="link-title">🔗 裏づけチェック（必要なときだけ）</div>
+      <div class="btn-col">
+        <a class="btn bus"
+           href="https://www.city.tachikawa.lg.jp/kurashi/kotsu/1001930/1001956.html"
+           target="_blank" rel="noopener noreferrer">
+          🚌 バス：くるりん（立川市）
+        </a>
+
+        <a class="btn train"
+           href="https://www.jorudan.co.jp/time/to/%E9%AB%98%E7%94%B0%E9%A6%AC%E5%A0%B4_%E8%A5%BF%E6%AD%A6%E7%AB%8B%E5%B7%9D/?r=%E8%A5%BF%E6%AD%A6%E6%96%B0%E5%AE%BF%E7%B7%9A"
+           target="_blank" rel="noopener noreferrer">
+          🚃 電車：高田馬場→西武立川（ジョルダン）
+        </a>
+
+        <a class="btn warn"
+           href="https://www.seiburailway.jp/railwayinfo/"
+           target="_blank" rel="noopener noreferrer">
+          🚦 西武：運行情報（遅延・運休チェック）
+        </a>
+      </div>
+      <div class="footer-note">※このアプリで大まかに計画 → 最後に最新情報を確認</div>
+    </div>
+  </div>
+
+<script>
+  let holidayMap = null;
+
+  async function loadHolidaysJP() {
+    const url = "https://holidays-jp.github.io/api/v1/date.json";
+    const res = await fetch(url, { cache: "force-cache" });
+    if (!res.ok) throw new Error("holiday api failed");
+    holidayMap = await res.json();
+  }
+
+  function formatDateYYYYMMDD(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function getSelectedDate() {
+    const el = document.getElementById("targetDate");
+    if (el && el.value) return new Date(el.value + "T00:00:00");
+    return new Date();
+  }
+
+  function getDayMode() {
+    return document.getElementById("dayMode")?.value || "auto";
+  }
+
+  function getAutoDayClass(dateObj) {
+    const dow = dateObj.getDay();
+    const key = formatDateYYYYMMDD(dateObj);
+    const isHoliday = holidayMap && holidayMap[key];
+    if (isHoliday || dow === 0) return "holiday";
+    if (dow === 6) return "saturday";
+    return "weekday";
+  }
+
+  function getEffectiveDayClass() {
+    const mode = getDayMode();
+    if (mode === "weekday" || mode === "saturday" || mode === "holiday") return mode;
+    return getAutoDayClass(getSelectedDate());
+  }
+
+  function isSelectedToday() {
+    const now = new Date();
+    const selected = getSelectedDate();
+    return formatDateYYYYMMDD(now) === formatDateYYYYMMDD(selected);
+  }
+
+  function timeToMinutes(timeStr) {
+    const [hours, minutes] = timeStr.split(':').map(Number);
+    return hours * 60 + minutes;
+  }
+
+  function minutesToTime(minutes) {
+    const hours = Math.floor(minutes / 60) % 24;
+    const mins = minutes % 60;
+    return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+  }
+
+  function isPastTime(timeStr) {
+    if (!isSelectedToday()) return false;
+    const now = new Date();
+    const cur = now.getHours() * 60 + now.getMinutes();
+    return timeToMinutes(timeStr) < cur;
+  }
+
+  // ===== 余裕 =====
+  let ARRIVAL_BUFFER_MIN = 3;
+
+  // ===== バス（西武立川駅北口発→西砂5丁目）=====
+  const BUS_DURATION = 18;
+  const WALK_TIME = 2;
+
+  const busWeekday = [
+    "07:06","07:36","08:06","08:36","09:06","09:44",
+    "11:14","12:01","12:46","13:31","14:20","15:50",
+    "16:35","17:20","18:05","18:51","20:20"
+  ];
+  const busWeekend = [
+    "09:20","10:50","12:20","13:50","15:20","16:50","18:20"
+  ];
+
+  function getBusListByDayClass(dayClass) {
+    return (dayClass === "weekday") ? busWeekday : busWeekend;
+  }
+
+  // ===== 電車（実データ）=====
+  const trainWeekdayRaw = [
+    { depart:"09:45", arrive:"10:26", mins:41, type:"急行", dest:"拝島" },
+    { depart:"10:05", arrive:"10:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"10:25", arrive:"11:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"10:45", arrive:"11:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"11:05", arrive:"11:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"11:25", arrive:"12:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"11:45", arrive:"12:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"12:05", arrive:"12:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"12:25", arrive:"13:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"12:45", arrive:"13:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"13:05", arrive:"13:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"13:25", arrive:"14:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"13:45", arrive:"14:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"14:05", arrive:"14:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"14:25", arrive:"15:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"14:45", arrive:"15:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"15:05", arrive:"15:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"15:25", arrive:"16:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"15:45", arrive:"16:26", mins:41, type:"急行", dest:"拝島" },
+    { depart:"16:05", arrive:"16:47", mins:42, type:"急行", dest:"拝島" },
+    { depart:"16:25", arrive:"17:07", mins:42, type:"急行", dest:"拝島" },
+    { depart:"17:19", arrive:"18:00", mins:41, type:"拝島ライナー", dest:"拝島" },
+    { depart:"17:47", arrive:"18:29", mins:42, type:"急行", dest:"拝島" },
+    { depart:"18:20", arrive:"19:00", mins:40, type:"拝島ライナー", dest:"拝島" },
+    { depart:"19:19", arrive:"19:59", mins:40, type:"拝島ライナー", dest:"拝島" },
+    { depart:"19:47", arrive:"20:29", mins:42, type:"急行", dest:"拝島" },
+    { depart:"20:18", arrive:"20:59", mins:41, type:"拝島ライナー", dest:"拝島" },
+    { depart:"20:39", arrive:"21:21", mins:42, type:"急行", dest:"拝島" },
+    { depart:"21:18", arrive:"21:58", mins:40, type:"拝島ライナー", dest:"拝島" },
+    { depart:"21:56", arrive:"22:37", mins:41, type:"急行", dest:"拝島" },
+    { depart:"22:18", arrive:"22:58", mins:40, type:"拝島ライナー", dest:"拝島" },
+    { depart:"22:38", arrive:"23:22", mins:44, type:"急行", dest:"拝島" },
+    { depart:"22:58", arrive:"23:40", mins:42, type:"急行", dest:"拝島" }
+  ];
+
+  const trainSatHolRaw = [
+    { depart:"09:23", arrive:"10:05", mins:42, type:"急行", dest:"拝島" },
+    { depart:"09:42", arrive:"10:25", mins:43, type:"急行", dest:"拝島" },
+    { depart:"09:59", arrive:"10:46", mins:47, type:"急行", dest:"拝島" },
+    { depart:"10:25", arrive:"11:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"10:45", arrive:"11:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"11:05", arrive:"11:46", mins:41, type:"急行", dest:"拝島" },
+    { depart:"11:25", arrive:"12:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"11:45", arrive:"12:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"12:05", arrive:"12:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"12:25", arrive:"13:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"12:45", arrive:"13:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"13:05", arrive:"13:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"13:25", arrive:"14:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"13:45", arrive:"14:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"14:05", arrive:"14:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"14:25", arrive:"15:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"14:45", arrive:"15:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"15:05", arrive:"15:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"15:25", arrive:"16:05", mins:40, type:"急行", dest:"拝島" },
+    { depart:"15:45", arrive:"16:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"16:05", arrive:"16:45", mins:40, type:"急行", dest:"拝島" },
+    { depart:"17:05", arrive:"17:46", mins:41, type:"急行", dest:"拝島" },
+    { depart:"17:18", arrive:"17:56", mins:38, type:"拝島ライナー", dest:"拝島" },
+    { depart:"17:23", arrive:"18:06", mins:43, type:"急行", dest:"拝島" },
+    { depart:"17:35", arrive:"18:16", mins:41, type:"急行", dest:"拝島" },
+    { depart:"17:53", arrive:"18:34", mins:41, type:"急行", dest:"拝島" },
+    { depart:"18:18", arrive:"18:56", mins:38, type:"拝島ライナー", dest:"拝島" },
+    { depart:"18:23", arrive:"19:05", mins:42, type:"急行", dest:"拝島" },
+    { depart:"18:35", arrive:"19:16", mins:41, type:"急行", dest:"拝島" },
+    { depart:"18:53", arrive:"19:36", mins:43, type:"急行", dest:"拝島" },
+    { depart:"19:05", arrive:"19:46", mins:41, type:"急行", dest:"拝島" },
+    { depart:"19:18", arrive:"19:56", mins:38, type:"拝島ライナー", dest:"拝島" },
+    { depart:"19:35", arrive:"20:18", mins:43, type:"急行", dest:"拝島" },
+    { depart:"20:01", arrive:"20:44", mins:43, type:"急行", dest:"拝島" },
+    { depart:"20:18", arrive:"20:55", mins:37, type:"拝島ライナー", dest:"拝島" },
+    { depart:"20:45", arrive:"21:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"21:18", arrive:"21:57", mins:39, type:"拝島ライナー", dest:"拝島" },
+    { depart:"21:45", arrive:"22:25", mins:40, type:"急行", dest:"拝島" },
+    { depart:"22:05", arrive:"22:46", mins:41, type:"急行", dest:"拝島" },
+    { depart:"22:18", arrive:"22:57", mins:39, type:"拝島ライナー", dest:"拝島" },
+    { depart:"22:45", arrive:"23:27", mins:42, type:"急行", dest:"拝島" },
+    { depart:"23:25", arrive:"00:05", mins:40, type:"急行", dest:"拝島" }
+  ];
+
+  function normalizeTrain(raw){
+    return raw
+      .filter(t => t && t.dest === "拝島")
+      .filter(t => t.type === "急行" || t.type === "拝島ライナー")
+      .filter(t => {
+        const hh = Number(String(t.depart).slice(0,2));
+        return hh >= 9 && hh <= 23;
+      })
+      .sort((a,b) => a.depart.localeCompare(b.depart));
+  }
+
+  const trainWeekday = normalizeTrain(trainWeekdayRaw);
+  const trainSaturday = normalizeTrain(trainSatHolRaw);
+  const trainHoliday  = normalizeTrain(trainSatHolRaw);
+
+  function getTrainByDayClass(dayClass){
+    if (dayClass === "weekday") return trainWeekday;
+    if (dayClass === "saturday") return trainSaturday;
+    return trainHoliday;
+  }
+
+  function clearNextMarkers() {
+    document.querySelectorAll(".time-item.next").forEach(el => el.classList.remove("next"));
+  }
+
+  function markNextTimeItem(containerEl, times) {
+    if (!isSelectedToday()) return;
+    const now = new Date();
+    const cur = now.getHours() * 60 + now.getMinutes();
+    const idx = times.findIndex(t => timeToMinutes(t) >= cur);
+    if (idx === -1) return;
+    const target = times[idx];
+    const items = [...containerEl.querySelectorAll(".time-item")];
+    const el = items.find(x => (x.textContent || "").includes(target));
+    if (el) el.classList.add("next");
+  }
+
+  function updateNextHighlights() {
+    clearNextMarkers();
+    const dayClass = getEffectiveDayClass();
+
+    markNextTimeItem(document.getElementById("trainTimes"), getTrainByDayClass(dayClass).map(t => t.depart));
+
+    const busContainer = (dayClass === "weekday")
+      ? document.getElementById("weekdayBuses")
+      : document.getElementById("weekendBuses");
+    markNextTimeItem(busContainer, getBusListByDayClass(dayClass));
+  }
+
+  function updateTime() {
+    const now = new Date();
+    document.getElementById('currentTime').textContent =
+      `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+
+    const selected = getSelectedDate();
+    const mode = getDayMode();
+    const dayClass = getEffectiveDayClass();
+    const dayTypeElement = document.getElementById('dayType');
+
+    const prefix = (mode === "auto") ? "自動：" : "手動：";
+
+    if (dayClass === "weekday") {
+      dayTypeElement.textContent = `${prefix}平日ダイヤ`;
+      dayTypeElement.className = 'day-type';
+    } else if (dayClass === "saturday") {
+      dayTypeElement.textContent = `${prefix}土曜ダイヤ`;
+      dayTypeElement.className = 'day-type weekend';
+    } else {
+      const key = formatDateYYYYMMDD(selected);
+      const holidayName = (mode === "auto") ? (holidayMap && holidayMap[key]) : null;
+      dayTypeElement.textContent = holidayName ? `${prefix}祝日ダイヤ（${holidayName}）` : `${prefix}日曜/祝日ダイヤ`;
+      dayTypeElement.className = 'day-type weekend';
+    }
+
+    updateNextHighlights();
+  }
+
+  function trainTypeClass(type) {
+    if (type === "急行") return "express";
+    if (type === "拝島ライナー") return "liner";
+    return "";
+  }
+  function trainTypeLabel(type) {
+    return (type === "拝島ライナー") ? "ライナー" : type;
+  }
+
+  function renderTrainTimetable() {
+    const container = document.getElementById('trainTimes');
+    container.innerHTML = '';
+
+    const schedule = getTrainByDayClass(getEffectiveDayClass());
+
+    schedule.forEach(train => {
+      const div = document.createElement('div');
+      const past = isPastTime(train.depart);
+
+      div.className = `time-item train-time-item ${trainTypeClass(train.type)}`;
+      if (past) div.classList.add('past');
+
+      div.innerHTML = `${train.depart}<span class="train-type-badge">${trainTypeLabel(train.type)}</span>`;
+      div.onclick = (e) => { if (!past) selectTrain(train, e); };
+
+      container.appendChild(div);
+    });
+
+    updateNextHighlights();
+  }
+
+  // ★ここが事故防止の本体（帰宅と同じ）
+  function renderBusTimetable() {
+    const dayClass = getEffectiveDayClass();
+
+    const weekdayEnabled = (dayClass === "weekday");
+    const weekendEnabled = (dayClass !== "weekday"); // saturday/holiday
+
+    const weekdayContainer = document.getElementById('weekdayBuses');
+    const weekendContainer = document.getElementById('weekendBuses');
+    weekdayContainer.innerHTML = '';
+    weekendContainer.innerHTML = '';
+
+    busWeekday.forEach(time => {
+      const div = document.createElement('div');
+      div.className = 'time-item bus-time-item';
+      div.textContent = time;
+
+      if (!weekdayEnabled) {
+        div.classList.add('disabled');
+        div.onclick = null;
+      } else {
+        if (isPastTime(time)) div.classList.add('past');
+        div.onclick = (e) => { if (!div.classList.contains('past')) selectBus(time, e); };
+      }
+      weekdayContainer.appendChild(div);
+    });
+
+    busWeekend.forEach(time => {
+      const div = document.createElement('div');
+      div.className = 'time-item bus-time-item';
+      div.textContent = time;
+
+      if (!weekendEnabled) {
+        div.classList.add('disabled');
+        div.onclick = null;
+      } else {
+        if (isPastTime(time)) div.classList.add('past');
+        div.onclick = (e) => { if (!div.classList.contains('past')) selectBus(time, e); };
+      }
+      weekendContainer.appendChild(div);
+    });
+
+    updateNextHighlights();
+  }
+
+  function clearSelected() {
+    document.querySelectorAll('.time-item.selected').forEach(item => item.classList.remove('selected'));
+  }
+
+  function selectTrain(train, e) {
+    clearSelected();
+    e.currentTarget.classList.add('selected');
+    showBusOptionsForTrain(train);
+  }
+
+  function selectBus(busTime, e) {
+    clearSelected();
+    e.currentTarget.classList.add('selected');
+    showTrainOptionsForBus(busTime);
+  }
+
+  function showBusOptionsForTrain(train) {
+    const resultsDiv = document.getElementById('results');
+
+    const trainArrival = timeToMinutes(train.arrive) + WALK_TIME;
+    const dayClass = getEffectiveDayClass();
+    const busSchedule = getBusListByDayClass(dayClass);
+
+    const validBuses = [];
+    for (const busTime of busSchedule) {
+      const busMinutes = timeToMinutes(busTime);
+      if (busMinutes >= trainArrival) {
+        const waitTime = busMinutes - trainArrival;
+        if (waitTime <= 60) validBuses.push({ time: busTime, waitTime });
+      }
+    }
+
+    if (!validBuses.length) {
+      resultsDiv.innerHTML = `
+        <h2>🚃 電車 ${train.depart}発（${train.type}）を選択</h2>
+        <div class="empty-state">
+          <div class="empty-state-icon">⚠️</div>
+          <p>この電車の後、60分以内に乗れるバスがありません</p>
+        </div>`;
+      return;
+    }
+
+    let html = `<h2>🚃 電車 ${train.depart}発（${train.type}）を選択</h2>`;
+    html += `<div class="info-box">西武立川 ${train.arrive} 到着（実データ）後、乗れるバスです</div>`;
+
+    validBuses.forEach(bus => {
+      const busArrivalTime = minutesToTime(timeToMinutes(bus.time) + BUS_DURATION);
+      const totalDuration = train.mins + ARRIVAL_BUFFER_MIN + WALK_TIME + bus.waitTime + BUS_DURATION;
+
+      let shoppingClass = 'plenty', shoppingIcon='🛒✨', shoppingText='たっぷり買い物';
+      if (bus.waitTime < 10) { shoppingClass='tight'; shoppingIcon='🏃💨'; shoppingText='急いで'; }
+      else if (bus.waitTime < 20) { shoppingClass='moderate'; shoppingIcon='🛒'; shoppingText='ささっと'; }
+
+      const typeBadge = (train.type === '急行') ? 'badge-express' : 'badge-liner';
+
+      html += `
+        <div class="result-item">
+          <div class="result-header">
+            <span class="result-time">${train.depart}発 → ${busArrivalTime}着</span>
+            <span class="badge ${typeBadge}">${train.type}</span>
+          </div>
+
+          <div class="shopping-time ${shoppingClass}">
+            <div class="shopping-label">${shoppingIcon} 買い物時間: ${bus.waitTime}分 (${shoppingText})</div>
+            <div class="timeline">
+              📍 ${train.depart} 高田馬場発<br>
+              🚃 電車 ${train.mins}分（実）<br>
+              ➕ 余裕 ${ARRIVAL_BUFFER_MIN}分（目安）<br>
+              📍 ${train.arrive} 西武立川駅 到着（実）<br>
+              🚶 バス乗り場へ ${WALK_TIME}分<br>
+              🛒 買い物 ${bus.waitTime}分<br>
+              🚌 ${bus.time} バス乗車 ${BUS_DURATION}分<br>
+              🏠 ${busArrivalTime} 西砂5丁目到着
+            </div>
+          </div>
+
+          <div class="total-time">合計 ${totalDuration}分（目安）</div>
+        </div>
+      `;
+    });
+
+    resultsDiv.innerHTML = html;
+  }
+
+  function showTrainOptionsForBus(busTime) {
+    const resultsDiv = document.getElementById('results');
+
+    const busMinutes = timeToMinutes(busTime);
+    const requiredArrival = busMinutes - WALK_TIME;
+
+    const dayClass = getEffectiveDayClass();
+    const schedule = getTrainByDayClass(dayClass);
+
+    const validTrains = [];
+    for (const train of schedule) {
+      const arrivalMinutes = timeToMinutes(train.arrive);
+      if (arrivalMinutes <= requiredArrival) {
+        const waitTime = requiredArrival - arrivalMinutes;
+        if (waitTime <= 60 && waitTime >= 0) validTrains.push({ ...train, waitTime });
+      }
+    }
+
+    if (!validTrains.length) {
+      resultsDiv.innerHTML = `
+        <h2>🚌 バス ${busTime}発 を選択</h2>
+        <div class="empty-state">
+          <div class="empty-state-icon">⚠️</div>
+          <p>このバスに間に合う電車が見つかりません</p>
+        </div>`;
+      return;
+    }
+
+    validTrains.sort((a,b) => b.waitTime - a.waitTime);
+
+    let html = `<h2>🚌 バス ${busTime}発 を選択</h2>`;
+    html += `<div class="info-box">買い物時間が長い順（最大5件）。電車到着は実データです</div>`;
+
+    validTrains.slice(0,5).forEach(train => {
+      const busArrivalTime = minutesToTime(timeToMinutes(busTime) + BUS_DURATION);
+      const totalDuration = train.mins + ARRIVAL_BUFFER_MIN + WALK_TIME + train.waitTime + BUS_DURATION;
+
+      let shoppingClass='plenty', shoppingIcon='🛒✨', shoppingText='たっぷり買い物';
+      if (train.waitTime < 10) { shoppingClass='tight'; shoppingIcon='🏃💨'; shoppingText='急いで'; }
+      else if (train.waitTime < 20) { shoppingClass='moderate'; shoppingIcon='🛒'; shoppingText='ささっと'; }
+
+      const typeBadge = (train.type === '急行') ? 'badge-express' : 'badge-liner';
+
+      html += `
+        <div class="result-item">
+          <div class="result-header">
+            <span class="result-time">${train.depart}発 → ${busArrivalTime}着</span>
+            <span class="badge ${typeBadge}">${train.type}</span>
+          </div>
+
+          <div class="shopping-time ${shoppingClass}">
+            <div class="shopping-label">${shoppingIcon} 買い物時間: ${train.waitTime}分 (${shoppingText})</div>
+            <div class="timeline">
+              📍 ${train.depart} 高田馬場発<br>
+              🚃 電車 ${train.mins}分（実）<br>
+              ➕ 余裕 ${ARRIVAL_BUFFER_MIN}分（目安）<br>
+              📍 ${train.arrive} 西武立川駅 到着（実）<br>
+              🚶 バス乗り場へ ${WALK_TIME}分<br>
+              🛒 買い物 ${train.waitTime}分<br>
+              🚌 ${busTime} バス乗車 ${BUS_DURATION}分<br>
+              🏠 ${busArrivalTime} 西砂5丁目到着
+            </div>
+          </div>
+
+          <div class="total-time">合計 ${totalDuration}分（目安）</div>
+        </div>
+      `;
+    });
+
+    resultsDiv.innerHTML = html;
+  }
+
+  function rerenderAll() {
+    ARRIVAL_BUFFER_MIN = Number(document.getElementById("bufferMin")?.value || 0);
+    renderTrainTimetable();
+    renderBusTimetable();
+    updateTime();
+    updateNextHighlights();
+  }
+
+  async function init() {
+    const dateEl = document.getElementById("targetDate");
+    if (dateEl) dateEl.value = formatDateYYYYMMDD(new Date());
+
+    document.getElementById("todayBtn")?.addEventListener("click", () => {
+      dateEl.value = formatDateYYYYMMDD(new Date());
+      rerenderAll();
+    });
+
+    dateEl?.addEventListener("change", () => rerenderAll());
+    document.getElementById("dayMode")?.addEventListener("change", () => rerenderAll());
+    document.getElementById("bufferMin")?.addEventListener("change", () => rerenderAll());
+
+    try { await loadHolidaysJP(); }
+    catch (e) { console.warn("祝日データ取得失敗:", e); holidayMap = null; }
+
+    setInterval(updateTime, 1000);
+    updateTime();
+    renderTrainTimetable();
+    renderBusTimetable();
+
+    setInterval(() => {
+      renderTrainTimetable();
+      renderBusTimetable();
+    }, 60000);
+  }
+
+  init();
+</script>
+</body>
+</html>
